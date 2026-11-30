@@ -20,7 +20,7 @@ typedef struct {
 } FormatSpec;
 
 // Parse format specifier
-FormatSpec parse_format_spec(string spec) {
+static FormatSpec parse_format_spec(string spec) {
     FormatSpec fs = {.alignment = '\0', .width = -1, .precision = -1};
     const char *p = spec.str;
     const char *end = spec.str + spec.size;

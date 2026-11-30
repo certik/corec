@@ -44,6 +44,12 @@
 // without colliding with these at link time. Code that only links
 // against corec gets these unconditionally.
 #ifndef COREC_STDLIB_PROVIDES_MEM
+// Prototypes for the definitions below (the standard <string.h> ones). Only
+// the compiler calls these implicitly, and corec code uses base_memcpy() /
+// base_memset() from <base/mem.h>, so no corec header declares them.
+void* memcpy(void* dest, const void* src, size_t n);
+void* memset(void* s, int c, size_t n);
+
 __attribute__((weak))
 void* memcpy(void* dest, const void* src, size_t n) {
     unsigned char* d = (unsigned char*)dest;
@@ -185,13 +191,13 @@ static void ensure_heap_initialized() {
     }
 }
 
-void* platform_heap_base() {
+void* platform_heap_base(void) {
     return linux_heap_base;
 }
 
 
 // Implementation of platform_heap_size(). Returns committed page count.
-size_t platform_heap_size() {
+size_t platform_heap_size(void) {
     return committed_pages * PLATFORM_WASM_PAGE_SIZE;
 }
 

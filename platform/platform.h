@@ -80,12 +80,12 @@
 
 // Returns a pointer to the base of the heap. The base might not be at a system
 // page boundary.
-void* platform_heap_base();
+void* platform_heap_base(void);
 
 // Returns the size of the heap in bytes. The heap size is not in general a
 // multiple of a page size, because the heap base might not lie on a page
 // boundary.
-size_t platform_heap_size();
+size_t platform_heap_size(void);
 
 // Grows the heap by `num_bytes` bytes. If not multiple of a system-dependent
 // page size (not necessarily equal to PLATFORM_WASM_PAGE_SIZE, although on most systems

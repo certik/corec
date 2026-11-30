@@ -185,12 +185,12 @@ void* platform_heap_grow(size_t num_bytes) {
     return (void*)(windows_heap_base + prev_size * PLATFORM_WASM_PAGE_SIZE);
 }
 
-void* platform_heap_base() {
+void* platform_heap_base(void) {
     return windows_heap_base;
 }
 
 // Windows platform_heap_size implementation
-size_t platform_heap_size() {
+size_t platform_heap_size(void) {
     return committed_pages * PLATFORM_WASM_PAGE_SIZE;
 }
 

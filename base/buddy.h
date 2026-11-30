@@ -17,7 +17,7 @@ void *buddy_alloc(size_t size, size_t *actual_size);
 void buddy_free(void *ptr);
 
 // Print detailed statistics about the buddy allocator state
-void buddy_print_stats();
+void buddy_print_stats(void);
 #ifdef __cplusplus
 }
 #endif
