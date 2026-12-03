@@ -101,7 +101,7 @@ static void str_append_safe(char *dest, const char *src, size_t dest_size) {
     dest[dest_len + src_len] = '\0';
 }
 
-void buddy_print_stats() {
+void buddy_print_stats(void) {
     int fd = PLATFORM_STDOUT_FD;
     writeln(fd, "");
     writeln(fd, "=== Buddy Allocator Statistics ===");

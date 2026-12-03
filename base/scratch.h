@@ -17,7 +17,7 @@ typedef struct {
 
 // Use if there are no other arenas that you allocate from in the scratch region.
 // Always returns the first scratch arena.
-Scratch scratch_begin();
+Scratch scratch_begin(void);
 
 // Use if there is another arena that you allocate from in the scratch region.
 // Pass the other arena as an argument `conflict`.

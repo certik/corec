@@ -68,7 +68,7 @@ int WASI(clock_time_get)(uint32_t clock_id, uint64_t precision, uint64_t* time);
 // Wrapper around the `memory.size` WASM instruction.
 // The argument `0` is required for the current memory space.
 // Returns the pointer to the last allocated byte plus one.
-size_t platform_heap_size() {
+size_t platform_heap_size(void) {
     return PLATFORM_WASM_PAGE_SIZE * __builtin_wasm_memory_size(0)
         - (size_t)platform_heap_base();
 }
@@ -92,7 +92,7 @@ void* platform_heap_grow(size_t num_bytes) {
 
 extern uint8_t* __heap_base;
 
-void* platform_heap_base() {
+void* platform_heap_base(void) {
     return &__heap_base;
 }
 

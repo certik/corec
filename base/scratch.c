@@ -6,13 +6,13 @@ Scratch scratch_begin_from_arena(Arena *arena) {
     return (Scratch){.arena=arena, .saved_pos=arena_get_pos(arena)};
 }
 
-Scratch scratch_begin() {
+Scratch scratch_begin(void) {
     return scratch_begin_avoid_conflict(NULL);
 }
 
 Arena* scratch_arenas[2] = {NULL, NULL};
 
-void init_scratch_arenas() {
+static void init_scratch_arenas(void) {
     scratch_arenas[0] = arena_create(1024);
     scratch_arenas[1] = arena_create(1024);
 }

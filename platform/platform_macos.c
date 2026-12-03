@@ -74,7 +74,7 @@ typedef struct {
 #define MMAP_HANDLE_CAP 10
 static MmapHandle g_mmap_handles[MMAP_HANDLE_CAP] = {0};
 
-void ensure_heap_initialized() {
+static void ensure_heap_initialized(void) {
     if (linux_heap_base == NULL) {
         linux_heap_base = (uint8_t*)mmap(
             NULL,
@@ -110,11 +110,11 @@ uint64_t platform_clock_ns(void) {
     return clock_gettime_nsec_np(8 /* CLOCK_UPTIME_RAW */);
 }
 
-void* platform_heap_base() {
+void* platform_heap_base(void) {
     return linux_heap_base;
 }
 
-size_t platform_heap_size() {
+size_t platform_heap_size(void) {
     return committed_pages * PLATFORM_WASM_PAGE_SIZE;
 }
 
