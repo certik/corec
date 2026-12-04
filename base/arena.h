@@ -51,6 +51,13 @@ Arena *arena_create(size_t initial_size);
 void *arena_alloc(Arena *arena, size_t size);
 
 /**
+ * @brief Allocates a block of memory from the arena, filled with zeros.
+ *
+ * Like arena_alloc(), but the memory is zeroed.
+ */
+void *arena_alloc_zero(Arena *arena, size_t size);
+
+/**
  * @brief Captures the current allocation position in the arena.
  *
  * @param arena A pointer to the arena.
@@ -138,6 +145,15 @@ size_t arena_current_chunk_index(Arena *arena);
  */
 #define arena_new_array(arena, type, count) \
     ((type *)arena_alloc((arena), sizeof(type) * (size_t)(count)))
+
+/**
+ * @brief Like arena_new() and arena_new_array(), but the memory is zeroed
+ * (like C++ `new type()` and `new type[count]()`).
+ */
+#define arena_new_zero(arena, type) \
+    ((type *)arena_alloc_zero((arena), sizeof(type)))
+#define arena_new_array_zero(arena, type, count) \
+    ((type *)arena_alloc_zero((arena), sizeof(type) * (size_t)(count)))
 #ifdef __cplusplus
 }
 #endif

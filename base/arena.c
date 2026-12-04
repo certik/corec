@@ -4,6 +4,7 @@
 #include <base/assert.h>
 #include <base/exit.h>
 #include <base/io.h>
+#include <base/mem.h>
 
 // All allocations will be aligned to this boundary (must be a power of two).
 #define ARENA_ALIGNMENT 16
@@ -150,6 +151,12 @@ void arena_destroy(Arena *arena) {
         current = next;
     }
     buddy_free(arena);
+}
+
+void *arena_alloc_zero(Arena *arena, size_t size) {
+    void *p = arena_alloc(arena, size);
+    base_memset(p, 0, size);
+    return p;
 }
 
 arena_pos_t arena_get_pos(Arena *arena) {

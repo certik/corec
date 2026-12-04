@@ -44,6 +44,14 @@ void writeln_loc(int fd, const char *text, const char *file, unsigned int line, 
 bool read_file(Arena *arena, const string filename, string *text);
 string read_file_ok(Arena *arena, const string filename);
 
+// Writes `text` to the file, created or truncated, as bytes. Returns `true`
+// on success, otherwise `false`.
+bool write_file(const string filename, string text);
+
+// Writes text formatted like base_snprintf(), with the format as a `string`,
+// to the file descriptor.
+void fd_printf(int fd, string fmt, ...);
+
 void println_explicit(string fmt, size_t arg_count, ...);
 
 #define println(fmt, ...) \

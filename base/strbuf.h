@@ -3,6 +3,7 @@
 #include <base/types.h>
 #include <base/arena.h>
 #include <base/string.h>
+#include <base/stdarg.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -48,6 +49,10 @@ void strbuf_append(Arena *arena, strbuf *b, string s);
 void strbuf_append_char(Arena *arena, strbuf *b, char c);
 void strbuf_append_cstr(Arena *arena, strbuf *b, const char *s);
 void strbuf_append_bytes(Arena *arena, strbuf *b, const void *p, uint64_t n);
+
+// Append text formatted like base_snprintf(), with the format as a `string`.
+void strbuf_printf(Arena *arena, strbuf *b, string fmt, ...);
+void strbuf_vprintf(Arena *arena, strbuf *b, string fmt, va_list ap);
 
 // Ensure the buffer has at least `min_cap` bytes of total capacity. No-op
 // if already sufficient.

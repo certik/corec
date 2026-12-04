@@ -36,6 +36,8 @@ clang \
     base/math.c \
     base/string.c \
     base/strbuf.c \
+    base/sort.c \
+    base/regex.c \
     base/mem.c \
     base/numconv.c \
     base/assert.c \
@@ -87,6 +89,8 @@ clang \
     base/math.c \
     base/string.c \
     base/strbuf.c \
+    base/sort.c \
+    base/regex.c \
     base/mem.c \
     base/numconv.c \
     base/assert.c \
@@ -95,6 +99,36 @@ clang \
 """, description = "Build corec_test_linux native binary (Linux only)" }
 
 test_linux = { cmd = "./corec_test_linux", depends-on = ["build_linux"], description = "Run corec_test_linux native test binary" }
+
+# The test suite linked with the C runtime, which provides the entry point
+# (main calls platform_init) and memcpy/memset
+build_hosted_linux = { cmd = """
+clang \
+    -DPLATFORM_SKIP_ENTRY \
+    -DCOREC_STDLIB_PROVIDES_MEM \
+    -I platform \
+    -I . \
+    -o corec_test_hosted_linux \
+    test_hosted.c \
+    test_base.c \
+    base/io.c \
+    base/buddy.c \
+    base/arena.c \
+    base/scratch.c \
+    base/format.c \
+    base/math.c \
+    base/string.c \
+    base/strbuf.c \
+    base/sort.c \
+    base/regex.c \
+    base/mem.c \
+    base/numconv.c \
+    base/assert.c \
+    base/exit.c \
+    platform/platform_linux.c
+""", description = "Build corec_test_hosted_linux, linked with the C runtime (Linux only)" }
+
+test_hosted_linux = { cmd = "./corec_test_hosted_linux", depends-on = ["build_hosted_linux"], description = "Run corec_test_hosted_linux" }
 
 # Unit test for the wasm->native lift host shim (wasm/wasi_adapter.c). Compiles
 # the adapter and the host platform with the `platform_* -> __host_platform_*`
@@ -140,6 +174,8 @@ clang \
     base/math.c \
     base/string.c \
     base/strbuf.c \
+    base/sort.c \
+    base/regex.c \
     base/mem.c \
     base/numconv.c \
     base/assert.c \
@@ -150,6 +186,35 @@ clang \
 """, description = "Build corec_test_macos native binary (macOS only)" }
 
 test_macos = { cmd = "./corec_test_macos", depends-on = ["build_macos"], description = "Run corec_test_macos native test binary" }
+
+# The test suite linked with the C runtime, which provides the entry point
+# (main calls platform_init)
+build_hosted_macos = { cmd = """
+clang \
+    -DPLATFORM_SKIP_ENTRY \
+    -I platform \
+    -I . \
+    -o corec_test_hosted_macos \
+    test_hosted.c \
+    test_base.c \
+    base/io.c \
+    base/buddy.c \
+    base/arena.c \
+    base/scratch.c \
+    base/format.c \
+    base/math.c \
+    base/string.c \
+    base/strbuf.c \
+    base/sort.c \
+    base/regex.c \
+    base/mem.c \
+    base/numconv.c \
+    base/assert.c \
+    base/exit.c \
+    platform/platform_macos.c
+""", description = "Build corec_test_hosted_macos, linked with the C runtime (macOS only)" }
+
+test_hosted_macos = { cmd = "./corec_test_hosted_macos", depends-on = ["build_hosted_macos"], description = "Run corec_test_hosted_macos" }
 
 # Unit test for the wasm->native lift host shim (wasm/wasi_adapter.c). Compiles
 # the adapter and the host platform with the `platform_* -> __host_platform_*`
@@ -195,6 +260,8 @@ cl \
     base/math.c \
     base/string.c \
     base/strbuf.c \
+    base/sort.c \
+    base/regex.c \
     base/mem.c \
     base/numconv.c \
     base/assert.c \
@@ -218,6 +285,8 @@ link \
     math.obj \
     string.obj \
     strbuf.obj \
+    sort.obj \
+    regex.obj \
     mem.obj \
     numconv.obj \
     exit.obj \
@@ -227,6 +296,39 @@ link \
 """, description = "Build corec_test_windows.exe native binary (Windows only; requires MSVC vcvars64)" }
 
 test_windows = { cmd = "./corec_test_windows.exe", depends-on = ["build_windows"], description = "Run corec_test_windows.exe native test binary" }
+
+# The test suite linked with the C runtime, which provides the entry point
+# (main calls platform_init)
+build_hosted_windows = { cmd = """
+cl \
+    /nologo \
+    /std:c11 \
+    /Zc:preprocessor \
+    /DPLATFORM_SKIP_ENTRY \
+    /I"platform" \
+    /I"." \
+    /Fe:corec_test_hosted_windows.exe \
+    test_hosted.c \
+    test_base.c \
+    base/io.c \
+    base/buddy.c \
+    base/arena.c \
+    base/scratch.c \
+    base/format.c \
+    base/math.c \
+    base/string.c \
+    base/strbuf.c \
+    base/sort.c \
+    base/regex.c \
+    base/mem.c \
+    base/numconv.c \
+    base/assert.c \
+    base/exit.c \
+    platform/platform_windows.c \
+    shell32.lib
+""", description = "Build corec_test_hosted_windows.exe, linked with the C runtime (Windows only; requires MSVC vcvars64)" }
+
+test_hosted_windows = { cmd = "./corec_test_hosted_windows.exe", depends-on = ["build_hosted_windows"], description = "Run corec_test_hosted_windows.exe" }
 
 [feature.windows.target.win-64.dependencies]
 # MSVC must be available on PATH (e.g. via vcvars64.bat)

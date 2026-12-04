@@ -1,6 +1,9 @@
 #include <base/strbuf.h>
 #include <base/mem.h>
 #include <base/assert.h>
+#include <base/numconv.h>
+#include <base/stdarg.h>
+#include <base/scratch.h>
 
 // Initial capacity granted on the first append when the buffer was created
 // with capacity zero. Large enough that short strings never grow, small
@@ -69,4 +72,30 @@ void strbuf_append_cstr(Arena *arena, strbuf *b, const char *s) {
 
 string strbuf_to_string(strbuf b) {
     return (string){b.str, b.size};
+}
+
+void strbuf_vprintf(Arena *arena, strbuf *b, string fmt, va_list ap) {
+    assert(arena);
+    assert(b);
+    // base_vsnprintf() takes a NUL-terminated format
+    Scratch scratch = scratch_begin_avoid_conflict(arena);
+    char *f = str_to_cstr_copy(scratch.arena, fmt);
+    va_list ap2;
+    va_copy(ap2, ap);
+    int n = base_vsnprintf(NULL, 0, f, ap2);
+    va_end(ap2);
+    if (n > 0) {
+        // base_vsnprintf() always writes the NUL: reserve room for it
+        strbuf_grow(arena, b, b->size + (uint64_t)n + 1);
+        base_vsnprintf(b->str + b->size, (size_t)n + 1, f, ap);
+        b->size += (uint64_t)n;
+    }
+    scratch_end(scratch);
+}
+
+void strbuf_printf(Arena *arena, strbuf *b, string fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    strbuf_vprintf(arena, b, fmt, ap);
+    va_end(ap);
 }

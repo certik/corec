@@ -2,6 +2,7 @@
 
 #include <base/types.h>
 #include <base/arena.h>
+#include <base/stdarg.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -33,6 +34,7 @@ string char_to_string(Arena *arena, char c);
 string str_concat(Arena *arena, string a, string b);
 string str_copy(Arena *arena, string a);
 uint32_t str_hash(string str);
+
 
 
 

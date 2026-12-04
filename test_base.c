@@ -12,6 +12,8 @@
 #include <base/mem.h>
 #include <base/numconv.h>
 #include <base/assert.h>
+#include <base/sort.h>
+#include <base/regex.h>
 #include <test_base.h>
 #include <test_numconv_cases.h>
 
@@ -26,6 +28,11 @@ DEFINE_HASHTABLE_FOR_TYPES(string, int, MapStringInt)
 
 DEFINE_VECTOR_FOR_TYPE(int, VecInt)
 DEFINE_VECTOR_FOR_TYPE(int*, VecIntP)
+
+typedef struct {
+    int key;
+    int order;
+} SortPair;
 
 // Simple print function for base tests
 static void print(const char *str) {
@@ -898,6 +905,25 @@ void test_io(void) {
 
     println(str_lit("Hello from io."));
 
+    // write_file creates or truncates and writes the bytes; read it back
+    string data = str_lit("line 1\nline 2\r\n\0end");
+    assert(write_file(str_lit("test_write_file.txt"), data));
+    ok = read_file(arena, str_lit("test_write_file.txt"), &text);
+    assert(ok);
+    assert(text.size == data.size + 1);
+    assert(base_memcmp(text.str, data.str, data.size) == 0);
+    assert(write_file(str_lit("test_write_file.txt"), str_lit("short")));
+    ok = read_file(arena, str_lit("test_write_file.txt"), &text);
+    assert(ok);
+    assert(text.size == 6);
+    assert(base_memcmp(text.str, "short", 5) == 0);
+    assert(write_file(str_lit("test_write_file.txt"), str_lit("")));
+    ok = read_file(arena, str_lit("test_write_file.txt"), &text);
+    assert(ok && text.size == 1);
+    assert(!write_file(str_lit("no_such_dir/x.txt"), str_lit("x")));
+
+    fd_printf(PLATFORM_STDOUT_FD, str_lit("fd_printf: %s %d\n"), "ok", 1);
+
     arena_destroy(arena);
     println(str_lit("I/O tests passed"));
 }
@@ -1071,6 +1097,34 @@ void test_hashtable_string_int(void) {
     println(str_lit("Hashtable (string->int) tests passed"));
 }
 
+void test_hashtable_zero_init(void) {
+    print("## Testing hashtable (zero-initialized)...\n");
+    Arena *arena = arena_create(1024*10);
+
+    MapIntString ht = {0};
+    assert(MapIntString_get(&ht, 1) == NULL);
+    string *v = MapIntString_insert(arena, &ht, 1, str_lit("one"));
+    assert(v && str_eq(*v, str_lit("one")));
+    // The returned pointer is the stored value
+    *v = str_lit("uno");
+    assert(str_eq(*MapIntString_get(&ht, 1), str_lit("uno")));
+    // Growth keeps every entry
+    for (int i = 2; i < 1000; i++) {
+        MapIntString_insert(arena, &ht, i, str_lit("x"));
+    }
+    assert(ht.size == 999);
+    assert(str_eq(*MapIntString_get(&ht, 1), str_lit("uno")));
+    assert(MapIntString_get(&ht, 999) != NULL);
+    assert(MapIntString_get(&ht, 1000) == NULL);
+    // Inserting an existing key replaces its value
+    v = MapIntString_insert(arena, &ht, 1, str_lit("eins"));
+    assert(ht.size == 999);
+    assert(str_eq(*v, str_lit("eins")));
+
+    arena_destroy(arena);
+    print("Hashtable (zero-initialized) tests passed\n");
+}
+
 void test_vector_int(void) {
     println(str_lit("## Testing vector (int)..."));
     Arena* arena = arena_create(1024*10);
@@ -1114,6 +1168,236 @@ void test_vector_int_ptr(void) {
 
     arena_destroy(arena);
     println(str_lit("Vector (int*) tests passed"));
+}
+
+void test_arena_alloc_zero(void) {
+    print("## Testing arena_alloc_zero...\n");
+    Arena *arena = arena_create(1024);
+    // Dirty the memory, then reuse it
+    arena_pos_t pos = arena_get_pos(arena);
+    char *dirty = arena_alloc(arena, 300);
+    base_memset(dirty, 0x5a, 300);
+    arena_reset(arena, pos);
+    char *z = arena_alloc_zero(arena, 300);
+    for (int i = 0; i < 300; i++) {
+        assert(z[i] == 0);
+    }
+    int *zi = arena_new_array_zero(arena, int, 1000);
+    for (int i = 0; i < 1000; i++) {
+        assert(zi[i] == 0);
+    }
+    SortPair *sp = arena_new_zero(arena, SortPair);
+    assert(sp->key == 0 && sp->order == 0);
+    arena_destroy(arena);
+    print("arena_alloc_zero tests passed\n");
+}
+
+void test_vector_zero_init(void) {
+    print("## Testing vector (zero-initialized)...\n");
+    Arena *arena = arena_create(1024*10);
+
+    VecInt v = {0};
+    assert(v.size == 0);
+    for (int i = 0; i < 100; i++) {
+        VecInt_push_back(arena, &v, i);
+    }
+    assert(v.size == 100);
+    for (int i = 0; i < 100; i++) {
+        assert(v.data[i] == i);
+    }
+
+    arena_destroy(arena);
+    print("Vector (zero-initialized) tests passed\n");
+}
+
+void test_mem_copy_compare(void) {
+    print("## Testing base_memcpy/base_memcmp...\n");
+    // Every alignment of source and destination, and lengths across words
+    _Alignas(8) unsigned char src[96], dst[96], ref[96];
+    for (int i = 0; i < 96; i++) src[i] = (unsigned char)(i * 7 + 3);
+    for (int so = 0; so < 9; so++) {
+        for (int doff = 0; doff < 9; doff++) {
+            for (int n = 0; n <= 70; n++) {
+                for (int i = 0; i < 96; i++) dst[i] = ref[i] = 0xee;
+                for (int i = 0; i < n; i++) ref[doff + i] = src[so + i];
+                void *r = base_memcpy(dst + doff, src + so, (size_t)n);
+                assert(r == dst + doff);
+                for (int i = 0; i < 96; i++) assert(dst[i] == ref[i]);
+                assert(base_memcmp(dst + doff, src + so, (size_t)n) == 0);
+                if (n > 0) {
+                    // A difference at each position decides the sign
+                    for (int k = 0; k < n; k++) {
+                        unsigned char old = dst[doff + k];
+                        dst[doff + k] = (unsigned char)(old ^ 0x80);
+                        int sign = dst[doff + k] > old ? 1 : -1;
+                        int c = base_memcmp(dst + doff, src + so, (size_t)n);
+                        assert((c > 0 ? 1 : c < 0 ? -1 : 0) == sign);
+                        c = base_memcmp(src + so, dst + doff, (size_t)n);
+                        assert((c > 0 ? 1 : c < 0 ? -1 : 0) == -sign);
+                        dst[doff + k] = old;
+                    }
+                }
+            }
+        }
+    }
+    print("base_memcpy/base_memcmp tests passed\n");
+}
+
+static int cmp_int_asc(const void *a, const void *b) {
+    int x = *(const int *)a, y = *(const int *)b;
+    return x < y ? -1 : x > y;
+}
+
+
+static int cmp_pair_key(const void *a, const void *b) {
+    return cmp_int_asc(&((const SortPair *)a)->key, &((const SortPair *)b)->key);
+}
+
+void test_sort(void) {
+    print("## Testing sort...\n");
+
+    // Empty and single-element arrays are left alone
+    int one[1] = {5};
+    base_sort(one, 0, sizeof(int), cmp_int_asc);
+    base_sort(one, 1, sizeof(int), cmp_int_asc);
+    assert(one[0] == 5);
+
+    // Every length around the run size and the merge widths
+    int a[300];
+    for (int n = 2; n <= 300; n++) {
+        uint32_t x = 12345;
+        for (int i = 0; i < n; i++) {
+            x = x * 1103515245u + 12345u;
+            a[i] = (int)((x >> 16) % 50) - 25;
+        }
+        base_sort(a, (size_t)n, sizeof(int), cmp_int_asc);
+        for (int i = 1; i < n; i++) {
+            assert(a[i-1] <= a[i]);
+        }
+    }
+
+    // Stability: equal keys keep their order
+    SortPair p[200];
+    uint32_t x = 777;
+    for (int i = 0; i < 200; i++) {
+        x = x * 1103515245u + 12345u;
+        p[i].key = (int)((x >> 16) % 7);
+        p[i].order = i;
+    }
+    base_sort(p, 200, sizeof(SortPair), cmp_pair_key);
+    for (int i = 1; i < 200; i++) {
+        assert(p[i-1].key <= p[i].key);
+        if (p[i-1].key == p[i].key) {
+            assert(p[i-1].order < p[i].order);
+        }
+    }
+
+    print("sort tests passed\n");
+}
+
+static bool regex_matches(Arena *arena, const char *pattern, const char *text,
+        int pos, const char *group0) {
+    Regex *re = regex_compile(arena,
+        str_from_cstr_len_view_const(pattern, base_strlen(pattern)));
+    assert(re);
+    int caps[2 * 10];
+    assert(regex_ngroups(re) < 10);
+    string t = str_from_cstr_len_view_const(text, base_strlen(text));
+    if (!regex_match(re, t, pos, caps)) {
+        return false;
+    }
+    string g = regex_group(t, caps, 0);
+    return str_eq(g, str_from_cstr_len_view_const(group0, base_strlen(group0)));
+}
+
+void test_regex(void) {
+    print("## Testing regex...\n");
+    Arena *arena = arena_create(1024*64);
+
+    // Literals, classes, escapes
+    assert(regex_matches(arena, "abc", "abcd", 0, "abc"));
+    assert(!regex_matches(arena, "abc", "abd", 0, ""));
+    assert(regex_matches(arena, "a.c", "axc", 0, "axc"));
+    assert(!regex_matches(arena, "a.c", "a\nc", 0, ""));
+    assert(regex_matches(arena, "[a-c]+", "abcd", 0, "abc"));
+    assert(!regex_matches(arena, "[a-c]", "-", 0, ""));
+    assert(regex_matches(arena, "[a-]+", "a-b", 0, "a-"));
+    assert(regex_matches(arena, "[^ab]+", "xyza", 0, "xyz"));
+    assert(regex_matches(arena, "\\w+", "foo_1 bar", 0, "foo_1"));
+    assert(regex_matches(arena, "\\s*\\d+", "  42x", 0, "  42"));
+    assert(regex_matches(arena, "[\\w.]+", "a.b c", 0, "a.b"));
+    // Greedy and lazy repetitions
+    assert(regex_matches(arena, "a.*b", "aXbYb", 0, "aXbYb"));
+    assert(regex_matches(arena, "a.*?b", "aXbYb", 0, "aXb"));
+    assert(regex_matches(arena, "ab?", "a", 0, "a"));
+    assert(regex_matches(arena, "ab??", "ab", 0, "a"));
+    assert(!regex_matches(arena, "a+", "b", 0, ""));
+    // Alternatives are tried in order (not longest)
+    assert(regex_matches(arena, "a|ab", "ab", 0, "a"));
+    assert(regex_matches(arena, "(?:ab|a)c", "ac", 0, "ac"));
+    // Anchors and word boundaries
+    assert(regex_matches(arena, "^a", "a", 0, "a"));
+    assert(!regex_matches(arena, "^a", "ba", 1, ""));
+    assert(regex_matches(arena, "a$", "a\n", 0, "a"));
+    assert(regex_matches(arena, "END\\b", "END x", 0, "END"));
+    assert(!regex_matches(arena, "END\\b", "ENDx", 0, ""));
+    // Lookaheads
+    assert(regex_matches(arena, "(\\w+)=(?![>=])", "a=b", 0, "a="));
+    assert(!regex_matches(arena, "(\\w+)=(?![>=])", "a==b", 0, ""));
+    assert(regex_matches(arena, "\\w+(?=\\()", "f(x)", 0, "f"));
+    // The match starts at `pos`
+    assert(regex_matches(arena, "b+", "abbc", 1, "bb"));
+
+    // Groups
+    Regex *re = regex_compile(arena, str_lit("%(token|keyword)\\s+(?:<(\\w+)>\\s+)?(\\w+)"));
+    assert(re);
+    assert(regex_ngroups(re) == 3);
+    int caps[8];
+    string s = str_lit("%token TK_X");
+    assert(regex_match(re, s, 0, caps));
+    assert(str_eq(regex_group(s, caps, 1), str_lit("token")));
+    assert(regex_group(s, caps, 2).str == NULL);
+    assert(str_eq(regex_group(s, caps, 3), str_lit("TK_X")));
+    s = str_lit("%keyword <int_suffix> KW_Y");
+    assert(regex_match(re, s, 0, caps));
+    assert(str_eq(regex_group(s, caps, 2), str_lit("int_suffix")));
+    assert(str_eq(regex_group(s, caps, 3), str_lit("KW_Y")));
+    // A group in a repetition keeps its last iteration
+    re = regex_compile(arena, str_lit("(?:(\\d)x)+"));
+    s = str_lit("1x2x3");
+    assert(regex_match(re, s, 0, caps));
+    assert(str_eq(regex_group(s, caps, 1), str_lit("2")));
+
+    // Search
+    re = regex_compile(arena, str_lit("\\d+"));
+    s = str_lit("ab12c");
+    assert(regex_search(re, s, 0, caps));
+    assert(caps[0] == 2 && caps[1] == 4);
+    assert(!regex_search(re, s, 4, caps));
+
+    // Views: the pattern and the text need not be NUL-terminated
+    re = regex_compile(arena, str_substr(str_lit("a+)"), 0, 2));
+    assert(re);
+    s = str_substr(str_lit("aaab"), 0, 2);
+    assert(regex_match(re, s, 0, caps));
+    assert(caps[0] == 0 && caps[1] == 2);
+    re = regex_compile(arena, str_lit("a$"));
+    assert(regex_match(re, str_substr(str_lit("abc"), 0, 1), 0, caps));
+    // A NUL is an ordinary character
+    re = regex_compile(arena, str_from_cstr_len_view_const("a\0b", 3));
+    assert(re);
+    assert(regex_match(re, str_from_cstr_len_view_const("a\0b", 3), 0, caps));
+    assert(caps[1] == 3);
+
+    // Invalid patterns
+    assert(regex_compile(arena, str_lit("(ab")) == NULL);
+    assert(regex_compile(arena, str_lit("[ab")) == NULL);
+    assert(regex_compile(arena, str_lit("ab)")) == NULL);
+    assert(regex_compile(arena, str_lit("ab\\")) == NULL);
+    assert(regex_compile(arena, str_lit("[a\\")) == NULL);
+
+    arena_destroy(arena);
+    print("regex tests passed\n");
 }
 
 void test_string(void) {
@@ -1252,6 +1536,29 @@ void test_strbuf(void) {
     strbuf_append(arena, &empty, str_lit(""));
     assert(empty.size == 0);
     assert(empty.cap == 0);
+
+    // 11. strbuf_printf appends formatted text
+    strbuf f = strbuf_make();
+    strbuf_printf(arena, &f, str_lit("%s=%d"), "x", 42);
+    strbuf_printf(arena, &f, str_lit("%s"), "");
+    strbuf_printf(arena, &f, str_lit(", %5.2f|%-3s|"), 3.14159, "a");
+    assert(str_eq(strbuf_to_string(f), str_lit("x=42,  3.14|a  |")));
+    // The format is a view: it need not be NUL-terminated
+    strbuf_printf(arena, &f, str_substr(str_lit("<%d>xyz"), 0, 4), 7);
+    assert(str_eq(strbuf_to_string(f), str_lit("x=42,  3.14|a  |<7>")));
+    // Long output grows the buffer
+    strbuf g = strbuf_make();
+    for (int i = 0; i < 200; i++) {
+        strbuf_printf(arena, &g, str_lit("%03d"), i);
+    }
+    assert(g.size == 600);
+    assert(g.str[597] == '1' && g.str[598] == '9' && g.str[599] == '9');
+    // Formatting into a scratch arena
+    Scratch sc = scratch_begin();
+    strbuf h = strbuf_make();
+    strbuf_printf(sc.arena, &h, str_lit("%s:%d:%c"), "file", -7, 'z');
+    assert(str_eq(strbuf_to_string(h), str_lit("file:-7:z")));
+    scratch_end(sc);
 
     arena_destroy(arena);
     print("strbuf tests passed\n");
@@ -1603,8 +1910,14 @@ void test_base(void) {
     test_file_flags();
     test_hashtable_int_string();
     test_hashtable_string_int();
+    test_hashtable_zero_init();
     test_vector_int();
     test_vector_int_ptr();
+    test_arena_alloc_zero();
+    test_vector_zero_init();
+    test_mem_copy_compare();
+    test_sort();
+    test_regex();
     test_string();
     test_strbuf();
     test_std_fds();
