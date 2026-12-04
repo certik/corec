@@ -47,8 +47,33 @@ Arena *arena_create(size_t initial_size);
  * @return A pointer to the allocated memory, aligned to 16 bytes.
  *
  * The returned pointer is always valid. If the allocation fails it aborts.
+ * The size may be 0 (an empty array): the pointer is then valid but has no
+ * usable bytes, and the next allocation may return the same pointer.
  */
 void *arena_alloc(Arena *arena, size_t size);
+
+/**
+ * @brief Allocates a block of memory from the arena, filled with zeros.
+ *
+ * Like arena_alloc(), but the memory is zeroed.
+ */
+void *arena_alloc_zero(Arena *arena, size_t size);
+
+/**
+ * @brief Resizes a block allocated from the arena.
+ *
+ * Returns a block of `new_size` bytes that starts with the first
+ * min(old_size, new_size) bytes of `ptr`. If `ptr` is the most recent
+ * allocation and its chunk has room, the block is resized in place;
+ * otherwise a new block is allocated and the old one stays in the arena
+ * until it is reset. `ptr` may be NULL when `old_size` is 0.
+ *
+ * @param arena A pointer to the arena.
+ * @param ptr The block, as returned by the arena (or NULL).
+ * @param old_size The size the block was allocated with.
+ * @param new_size The new size.
+ */
+void *arena_realloc(Arena *arena, void *ptr, size_t old_size, size_t new_size);
 
 /**
  * @brief Captures the current allocation position in the arena.
@@ -138,6 +163,15 @@ size_t arena_current_chunk_index(Arena *arena);
  */
 #define arena_new_array(arena, type, count) \
     ((type *)arena_alloc((arena), sizeof(type) * (size_t)(count)))
+
+/**
+ * @brief Like arena_new() and arena_new_array(), but the memory is zeroed
+ * (like C++ `new type()` and `new type[count]()`).
+ */
+#define arena_new_zero(arena, type) \
+    ((type *)arena_alloc_zero((arena), sizeof(type)))
+#define arena_new_array_zero(arena, type, count) \
+    ((type *)arena_alloc_zero((arena), sizeof(type) * (size_t)(count)))
 #ifdef __cplusplus
 }
 #endif

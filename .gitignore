@@ -7,6 +7,9 @@
 corec_test_linux
 corec_test_macos
 corec_test_windows
+corec_test_hosted_linux
+corec_test_hosted_macos
+corec_test_hosted_windows
 test_wasi_adapter_linux
 test_wasi_adapter_macos
 test_numconv_libc_linux
@@ -18,4 +21,5 @@ test_flags.txt
 test_multi_fd*.txt
 test_rdwr_creat.txt
 test_std_fds.txt
+test_write_file.txt
 expected_args.txt

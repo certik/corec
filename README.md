@@ -22,7 +22,8 @@ project consists of two parts:
     * WebAssembly — WASI imports
 * **`base/`** — a self-contained, strictly platform-independent C library
   built on top of `platform.h`: arenas, scratch allocators, a buddy allocator,
-  formatting, I/O helpers, strings, hash tables, vectors, math, asserts.
+  formatting, I/O helpers, strings, hash tables, vectors, sorting, regular
+  expressions, math, asserts.
 
 Higher-level pieces — a C standard library subset, graphics APIs, and
 applications — live in **separate repositories** built on top of this core.
@@ -96,6 +97,12 @@ The page provides text inputs for argv and stdin, mirrors stdout/stderr to
 
 Run `pixi task list` to see all available tasks with descriptions.
 
+A program can also link corec with the C runtime and keep its own `main`:
+build with `-DPLATFORM_SKIP_ENTRY` and call `platform_init(argc, argv, envp)`
+first (on Linux also `-DCOREC_STDLIB_PROVIDES_MEM`, so that the C runtime
+provides `memcpy` and `memset`). The `test_hosted_*` tasks build and run the
+test suite this way.
+
 ## Layout
 
 * `platform/platform.h` — the platform-independent system interface.
@@ -109,7 +116,8 @@ Run `pixi task list` to see all available tasks with descriptions.
   (`run_node.js`) and a browser page (`index.html`).
 * `base/` — self-contained utilities built on top of `platform.h`.
 * `test_base.c`, `test_base.h`, `test_base_only.c` — the test suite that
-  exercises `base/` and the platform layer on every backend.
+  exercises `base/` and the platform layer on every backend;
+  `test_hosted.c` runs it from a C runtime `main`.
 
 ## Continuous Integration
 

@@ -1,5 +1,17 @@
 #include <base/mem.h>
 
+// Copies and comparisons go a word at a time where both pointers are
+// aligned to a word. The word type may alias any object, like char.
+#if defined(__GNUC__) || defined(__clang__)
+typedef uint64_t __attribute__((__may_alias__)) mem_word;
+#else
+typedef uint64_t mem_word;
+#endif
+
+static inline bool mem_aligned2(const void *a, const void *b) {
+    return (((uintptr_t)a | (uintptr_t)b) & (sizeof(mem_word) - 1)) == 0;
+}
+
 size_t base_strlen(const char* str) {
     const char* s;
     for (s = str; *s; ++s);
@@ -23,6 +35,13 @@ int base_strcmp(const char* s1, const char* s2) {
 void* base_memcpy(void* dest, const void* src, size_t n) {
     unsigned char* d = (unsigned char*)dest;
     const unsigned char* s = (const unsigned char*)src;
+    if (mem_aligned2(d, s)) {
+        for (; n >= sizeof(mem_word); n -= sizeof(mem_word)) {
+            *(mem_word*)d = *(const mem_word*)s;
+            d += sizeof(mem_word);
+            s += sizeof(mem_word);
+        }
+    }
     for (size_t i = 0; i < n; i++) {
         d[i] = s[i];
     }
@@ -55,6 +74,14 @@ void* base_memmove(void* dest, const void* src, size_t n) {
 int base_memcmp(const void* s1, const void* s2, size_t n) {
     const unsigned char* p1 = (const unsigned char*)s1;
     const unsigned char* p2 = (const unsigned char*)s2;
+    if (mem_aligned2(p1, p2)) {
+        // Skip the equal words; the bytes decide from the first difference
+        while (n >= sizeof(mem_word) && *(const mem_word*)p1 == *(const mem_word*)p2) {
+            p1 += sizeof(mem_word);
+            p2 += sizeof(mem_word);
+            n -= sizeof(mem_word);
+        }
+    }
     for (size_t i = 0; i < n; i++) {
         if (p1[i] != p2[i]) {
             return p1[i] - p2[i];

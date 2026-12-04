@@ -49,11 +49,13 @@ typedef signed long long int64_t;
 #if defined(_WIN32) && defined(_WIN64)
     // For 64 bit Windows the long is 4 bytes, but pointer is 8 bytes
     typedef uint64_t uintptr_t;
+    typedef int64_t intptr_t;
     typedef int64_t ptrdiff_t;
 #else
     // For 32 bit platforms and wasm64 the long and a pointer is 4 bytes, for
     // 64 bit macOS/Linux the long and pointer is 8 bytes
     typedef unsigned long uintptr_t;
+    typedef long intptr_t;
     typedef long ptrdiff_t;
 #endif
 
@@ -120,6 +122,12 @@ typedef signed long long int64_t;
 #endif
 #ifndef UINT64_MAX
 #define UINT64_MAX ((uint64_t)0xFFFFFFFFFFFFFFFFull)
+#endif
+#ifndef INTPTR_MAX
+#define INTPTR_MAX ((intptr_t)(~(uintptr_t)0 >> 1))
+#endif
+#ifndef INTPTR_MIN
+#define INTPTR_MIN (-INTPTR_MAX - 1)
 #endif
 #ifndef FLT_MAX
 #define FLT_MAX 3.402823466e+38F

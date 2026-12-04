@@ -144,6 +144,32 @@ bool read_file(Arena *arena, const string filename, string *text) {
 }
 
 
+bool write_file(const string filename, string text) {
+    Scratch scratch = scratch_begin();
+    platform_fd_t fd = platform_path_open(str_to_cstr_copy(scratch.arena, filename),
+            filename.size, PLATFORM_RIGHTS_WRITE,
+            PLATFORM_O_CREAT | PLATFORM_O_TRUNC);
+    scratch_end(scratch);
+    if (fd < 0) {
+        return false;
+    }
+    ciovec_t iov = {.buf = text.str, .buf_len = (size_t)text.size};
+    uint32_t ret = write_all(fd, &iov, 1);
+    int close_ret = platform_fd_close(fd);
+    return ret == 0 && close_ret == 0;
+}
+
+void fd_printf(int fd, const char *fmt, ...) {
+    Scratch scratch = scratch_begin();
+    va_list ap;
+    va_start(ap, fmt);
+    string text = str_vprintf(scratch.arena, fmt, ap);
+    va_end(ap);
+    ciovec_t iov = {.buf = text.str, .buf_len = (size_t)text.size};
+    write_all(fd, &iov, 1);
+    scratch_end(scratch);
+}
+
 string read_file_ok(Arena *arena, const string filename) {
     string text;
     if (read_file(arena, filename, &text)) {

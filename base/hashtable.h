@@ -15,7 +15,24 @@ extern "C" {
 #define _GV_CONCAT3_IMPL(a, b, c) a##b##c
 #define _GV_CONCAT3(a, b, c) _GV_CONCAT3_IMPL(a, b, c)
 
+// The generated functions are `static inline`: a file that instantiates a
+// type in a .c file and does not use every function must not get warnings.
+#ifndef _GV_UNUSED
+#if defined(__GNUC__) || defined(__clang__)
+#define _GV_UNUSED __attribute__((unused))
+#else
+#define _GV_UNUSED
+#endif
+#endif
+
 // Hashtable Definition Macro with Inlined Hash and Equality
+//
+// Before the macro, define NAME_HASH(key) (returning size_t) and
+// NAME_EQUAL(key1, key2). It defines the struct NAME and the functions
+// NAME_init, NAME_insert and NAME_get. A zero-initialized table
+// (`NAME ht = {0};`) is empty and valid: the first insert allocates.
+// NAME_insert returns a pointer to the stored value, valid until the next
+// insert.
 #define DEFINE_HASHTABLE_FOR_TYPES(KEY_TYPE, VALUE_TYPE, NAME) \
     typedef struct _GV_CONCAT3(NAME, _, Entry) { \
         KEY_TYPE key; \
@@ -29,7 +46,7 @@ extern "C" {
         size_t size; \
     } NAME; \
     \
-    static inline void _GV_CONCAT3(NAME, _, init)(Arena *arena, NAME *ht, size_t initial_buckets) { \
+    _GV_UNUSED static inline void _GV_CONCAT3(NAME, _, init)(Arena *arena, NAME *ht, size_t initial_buckets) { \
         ht->num_buckets = initial_buckets; \
         ht->size = 0; \
         ht->buckets = arena_new_array(arena, _GV_CONCAT3(NAME, _, Entry), initial_buckets); \
@@ -38,7 +55,10 @@ extern "C" {
         } \
     } \
     \
-    static inline void _GV_CONCAT3(NAME, _, insert)(Arena *arena, NAME *ht, KEY_TYPE key, VALUE_TYPE value) { \
+    _GV_UNUSED static inline VALUE_TYPE* _GV_CONCAT3(NAME, _, insert)(Arena *arena, NAME *ht, KEY_TYPE key, VALUE_TYPE value) { \
+        if (ht->num_buckets == 0) { \
+            _GV_CONCAT3(NAME, _, init)(arena, ht, 16); \
+        } \
         if (ht->size >= 0.75 * ht->num_buckets) { \
             size_t new_num_buckets = ht->num_buckets * 2; \
             _GV_CONCAT3(NAME, _, Entry) *new_buckets = arena_new_array(arena, _GV_CONCAT3(NAME, _, Entry), new_num_buckets); \
@@ -67,7 +87,7 @@ extern "C" {
         while (ht->buckets[index].occupied) { \
             if (_GV_CONCAT3(NAME, _, EQUAL)(ht->buckets[index].key, key)) { \
                 ht->buckets[index].value = value; \
-                return; \
+                return &ht->buckets[index].value; \
             } \
             index = (index + 1) % ht->num_buckets; \
         } \
@@ -75,9 +95,11 @@ extern "C" {
         ht->buckets[index].value = value; \
         ht->buckets[index].occupied = 1; \
         ht->size++; \
+        return &ht->buckets[index].value; \
     } \
     \
-    static inline VALUE_TYPE* _GV_CONCAT3(NAME, _, get)(NAME *ht, KEY_TYPE key) { \
+    _GV_UNUSED static inline VALUE_TYPE* _GV_CONCAT3(NAME, _, get)(NAME *ht, KEY_TYPE key) { \
+        if (ht->num_buckets == 0) return NULL; \
         size_t hash_value = _GV_CONCAT3(NAME, _, HASH)(key); \
         size_t index = hash_value % ht->num_buckets; \
         size_t start_index = index; \

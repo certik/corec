@@ -17,6 +17,16 @@ extern "C" {
 #define _GV_CONCAT3_IMPL(a, b, c) a##b##c
 #define _GV_CONCAT3(a, b, c) _GV_CONCAT3_IMPL(a, b, c)
 
+// The generated functions are `static inline`: a file that instantiates a
+// type in a .c file and does not use every function must not get warnings.
+#ifndef _GV_UNUSED
+#if defined(__GNUC__) || defined(__clang__)
+#define _GV_UNUSED __attribute__((unused))
+#else
+#define _GV_UNUSED
+#endif
+#endif
+
 // --- Conditional Compilation Helper for WITH_BASE_ASSERT ---
 #if defined(WITH_BASE_ASSERT)
     #define IF_GENERIC_VECTOR_WITH_BASE_ASSERT(code) code
@@ -31,7 +41,9 @@ extern "C" {
 // TYPE: The data type to be stored (e.g., int, MyStructA).
 // NAME: A prefix for the generated struct and function names (e.g., IntVec, MyStructAVec).
 //       - Struct type will be: NAME
-//       - Functions will be: NAME_init, NAME_reserve, NAME_push_back.
+//       - Functions will be: NAME_reserve, NAME_push_back.
+// A zero-initialized vector (`NAME v = {0};`) is empty and valid: the first
+// push_back allocates. NAME_reserve preallocates (and empties the vector).
 #define DEFINE_VECTOR_FOR_TYPE(TYPE, NAME) \
     \
     /* Vector Struct Definition */ \
@@ -45,7 +57,7 @@ extern "C" {
     \
     /* Reserves memory for at least 'new_max_capacity' elements. */ \
     /* Resets size to 0. Old data is not preserved. */ \
-    static inline void _GV_CONCAT3(NAME, _, reserve)(Arena *arena, NAME *vec, size_t new_max_capacity) { \
+    _GV_UNUSED static inline void _GV_CONCAT3(NAME, _, reserve)(Arena *arena, NAME *vec, size_t new_max_capacity) { \
         vec->size = 0; \
         if (new_max_capacity <= 0) new_max_capacity = 1; /* Minimum capacity of 1 */ \
         vec->data = arena_new_array(arena, TYPE, new_max_capacity); \
@@ -54,17 +66,19 @@ extern "C" {
     } \
     \
     /* Adds an element to the end of the vector, resizing if necessary. */ \
-    static inline void _GV_CONCAT3(NAME, _, push_back)(Arena *arena, NAME *vec, TYPE value) { \
+    _GV_UNUSED static inline void _GV_CONCAT3(NAME, _, push_back)(Arena *arena, NAME *vec, TYPE value) { \
         IF_GENERIC_VECTOR_WITH_BASE_ASSERT( \
-            assert(vec->reserve_called_flag == GV_INTERNAL_RESERVE_CALLED_MAGIC && \
-                   "Vector reserve() not called before push_back()."); \
+            assert((vec->max == 0 || \
+                    vec->reserve_called_flag == GV_INTERNAL_RESERVE_CALLED_MAGIC) && \
+                   "Vector neither zero-initialized nor reserved before push_back()."); \
         ) \
         if (vec->size == vec->max) { \
-            size_t new_max_capacity = 2 * vec->max; \
+            size_t new_max_capacity = vec->max ? 2 * vec->max : 8; \
             TYPE* new_data = arena_new_array(arena, TYPE, new_max_capacity); \
             base_memcpy(new_data, vec->data, sizeof(TYPE) * vec->size); \
             vec->data = new_data; \
             vec->max = new_max_capacity; \
+            IF_GENERIC_VECTOR_WITH_BASE_ASSERT(vec->reserve_called_flag = GV_INTERNAL_RESERVE_CALLED_MAGIC;) \
         } \
         vec->data[vec->size] = value; \
         vec->size++; \

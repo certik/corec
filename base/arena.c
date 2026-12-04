@@ -4,6 +4,7 @@
 #include <base/assert.h>
 #include <base/exit.h>
 #include <base/io.h>
+#include <base/mem.h>
 
 // All allocations will be aligned to this boundary (must be a power of two).
 #define ARENA_ALIGNMENT 16
@@ -73,7 +74,6 @@ Arena *arena_create(size_t initial_size) {
 
 void *arena_alloc(Arena *arena, size_t size) {
     assert(arena);
-    assert(size > 0);
 
     size_t aligned_size = (size + ARENA_ALIGNMENT - 1) & ~(size_t)(ARENA_ALIGNMENT - 1);
 
@@ -150,6 +150,37 @@ void arena_destroy(Arena *arena) {
         current = next;
     }
     buddy_free(arena);
+}
+
+void *arena_alloc_zero(Arena *arena, size_t size) {
+    void *p = arena_alloc(arena, size);
+    base_memset(p, 0, size);
+    return p;
+}
+
+void *arena_realloc(Arena *arena, void *ptr, size_t old_size, size_t new_size) {
+    assert(arena);
+    assert(ptr || old_size == 0);
+    size_t old_aligned = (old_size + ARENA_ALIGNMENT - 1) & ~(size_t)(ARENA_ALIGNMENT - 1);
+    size_t new_aligned = (new_size + ARENA_ALIGNMENT - 1) & ~(size_t)(ARENA_ALIGNMENT - 1);
+    if (ptr && (char *)ptr + old_aligned == arena->current_ptr) {
+        // The most recent allocation: resize it in place if the chunk has room
+        if (new_aligned <= old_aligned) {
+            arena->current_ptr -= old_aligned - new_aligned;
+            arena->remaining_in_chunk += old_aligned - new_aligned;
+            return ptr;
+        }
+        if (new_aligned - old_aligned <= arena->remaining_in_chunk) {
+            arena->current_ptr += new_aligned - old_aligned;
+            arena->remaining_in_chunk -= new_aligned - old_aligned;
+            return ptr;
+        }
+    }
+    void *p = arena_alloc(arena, new_size);
+    if (ptr) {
+        base_memcpy(p, ptr, old_size < new_size ? old_size : new_size);
+    }
+    return p;
 }
 
 arena_pos_t arena_get_pos(Arena *arena) {

@@ -2,6 +2,7 @@
 
 #include <base/types.h>
 #include <base/arena.h>
+#include <base/stdarg.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -33,6 +34,12 @@ string char_to_string(Arena *arena, char c);
 string str_concat(Arena *arena, string a, string b);
 string str_copy(Arena *arena, string a);
 uint32_t str_hash(string str);
+
+// Formats like base_snprintf() into a new string in the arena. The result is
+// also NUL-terminated (the NUL is not counted in `size`), so `result.str` can
+// be used as a C string.
+string str_printf(Arena *arena, const char *fmt, ...);
+string str_vprintf(Arena *arena, const char *fmt, va_list ap);
 
 
 
