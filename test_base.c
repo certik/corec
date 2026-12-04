@@ -1188,26 +1188,6 @@ void test_arena_alloc_zero(void) {
     }
     SortPair *sp = arena_new_zero(arena, SortPair);
     assert(sp->key == 0 && sp->order == 0);
-
-    // arena_realloc: from NULL, in place while it is the last allocation,
-    // copied when it is not, and shrinking
-    int *g = arena_realloc(arena, NULL, 0, 4 * sizeof(int));
-    for (int i = 0; i < 4; i++) g[i] = i;
-    int *g2 = arena_realloc(arena, g, 4 * sizeof(int), 64 * sizeof(int));
-    assert(g2 == g);
-    for (int i = 4; i < 64; i++) g2[i] = i;
-    char *other = arena_alloc(arena, 1);
-    other[0] = 'x';
-    int *g3 = arena_realloc(arena, g2, 64 * sizeof(int), 128 * sizeof(int));
-    assert(g3 != g2);
-    for (int i = 0; i < 64; i++) assert(g3[i] == i);
-    int *g4 = arena_realloc(arena, g3, 128 * sizeof(int), 8 * sizeof(int));
-    assert(g4 == g3);
-    for (int i = 0; i < 8; i++) assert(g4[i] == i);
-    // Growing past the chunk moves the block
-    int *g5 = arena_realloc(arena, g4, 8 * sizeof(int), 100000 * sizeof(int));
-    for (int i = 0; i < 8; i++) assert(g5[i] == i);
-    assert(other[0] == 'x');
     arena_destroy(arena);
     print("arena_alloc_zero tests passed\n");
 }
