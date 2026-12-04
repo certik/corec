@@ -1587,9 +1587,82 @@ int check_test_input_flag(void) {
     return 0;
 }
 
+static void test_mem(void) {
+    print("Testing base_memcpy / base_memset / base_memmove...\n");
+
+    unsigned char src[1200];
+    unsigned char dst[1200];
+    unsigned char expected[1200];
+
+    // Sizes 0..300 across unaligned offsets 0..16, plus 1024.
+    size_t extra_sizes[2] = { 513, 1024 };
+    for (size_t idx = 0; idx <= 302; idx++) {
+        size_t sz = (idx <= 300) ? idx : extra_sizes[idx - 301];
+        size_t max_align = (idx <= 300) ? 17 : 9;
+        for (size_t da = 0; da < max_align; da++) {
+            size_t sa = (da * 7 + sz) % 17;
+            size_t pre = 32 + da;
+            size_t total = pre + sz + 32;
+            for (size_t i = 0; i < total; i++) dst[i] = 0xAA;
+            for (size_t i = 0; i < sz; i++) src[sa + i] = (unsigned char)((i * 37 + sz + da) & 0xFF);
+
+            void *r = base_memcpy(dst + pre, src + sa, sz);
+            assert(r == dst + pre);
+            for (size_t i = 0; i < pre; i++) assert(dst[i] == 0xAA);
+            for (size_t i = 0; i < sz; i++) assert(dst[pre + i] == src[sa + i]);
+            for (size_t i = pre + sz; i < total; i++) assert(dst[i] == 0xAA);
+
+            unsigned char fill = (unsigned char)((sz * 13 + da + 1) & 0xFF);
+            for (size_t i = 0; i < total; i++) dst[i] = 0x55;
+            r = base_memset(dst + pre, (int)fill + 0x300, sz);
+            assert(r == dst + pre);
+            for (size_t i = 0; i < pre; i++) assert(dst[i] == 0x55);
+            for (size_t i = 0; i < sz; i++) assert(dst[pre + i] == fill);
+            for (size_t i = pre + sz; i < total; i++) assert(dst[i] == 0x55);
+        }
+    }
+
+    // Overlapping forward and backward base_memmove across key distances.
+    size_t dists[8] = { 0, 1, 3, 7, 8, 15, 16, 33 };
+    size_t msizes[10] = { 0, 1, 7, 8, 15, 16, 31, 64, 137, 260 };
+    for (size_t si = 0; si < 10; si++) {
+        size_t sz = msizes[si];
+        for (size_t di = 0; di < 8; di++) {
+            size_t dist = dists[di];
+            size_t buf_len = 64 + sz + dist + 32;
+            // Backward overlap: dst = buf + 32 + dist, src = buf + 32
+            for (size_t i = 0; i < buf_len; i++) {
+                dst[i] = (unsigned char)((i * 29 + 7) & 0xFF);
+                expected[i] = dst[i];
+            }
+            for (size_t i = sz; i > 0; i--) {
+                expected[32 + dist + i - 1] = expected[32 + i - 1];
+            }
+            void *r = base_memmove(dst + 32 + dist, dst + 32, sz);
+            assert(r == dst + 32 + dist);
+            for (size_t i = 0; i < buf_len; i++) assert(dst[i] == expected[i]);
+
+            // Forward overlap: dst = buf + 32, src = buf + 32 + dist
+            for (size_t i = 0; i < buf_len; i++) {
+                dst[i] = (unsigned char)((i * 41 + 3) & 0xFF);
+                expected[i] = dst[i];
+            }
+            for (size_t i = 0; i < sz; i++) {
+                expected[32 + i] = expected[32 + dist + i];
+            }
+            r = base_memmove(dst + 32, dst + 32 + dist, sz);
+            assert(r == dst + 32);
+            for (size_t i = 0; i < buf_len; i++) assert(dst[i] == expected[i]);
+        }
+    }
+
+    print("base_memcpy / base_memset / base_memmove tests passed\n");
+}
+
 void test_base(void) {
     print("=== base tests ===\n");
 
+    test_mem();
     test_platform_heap();
     test_clock();
     test_math();

@@ -1,4 +1,5 @@
 #include <base/mem.h>
+#include <base/mem_fast.h>
 
 size_t base_strlen(const char* str) {
     const char* s;
@@ -20,15 +21,12 @@ int base_strcmp(const char* s1, const char* s2) {
     return *(const unsigned char*)s1 - *(const unsigned char*)s2;
 }
 
+COREC_NO_BUILTIN_MEM
 void* base_memcpy(void* dest, const void* src, size_t n) {
-    unsigned char* d = (unsigned char*)dest;
-    const unsigned char* s = (const unsigned char*)src;
-    for (size_t i = 0; i < n; i++) {
-        d[i] = s[i];
-    }
-    return dest;
+    return corec_fast_memcpy(dest, src, n);
 }
 
+COREC_NO_BUILTIN_MEM
 void* base_memmove(void* dest, const void* src, size_t n) {
     unsigned char* d = (unsigned char*)dest;
     const unsigned char* s = (const unsigned char*)src;
@@ -37,17 +35,38 @@ void* base_memmove(void* dest, const void* src, size_t n) {
         return dest;
     }
 
-    // Copy forward when regions do not overlap or destination is before source
-    if (d < s || d >= s + n) {
-        for (size_t i = 0; i < n; i++) {
+    // Non-overlapping: use fast vectorized memcpy directly.
+    if (d + n <= s || d >= s + n) {
+        return corec_fast_memcpy(dest, src, n);
+    }
+
+    // Forward overlapping (d < s): copy in 8-byte chunks when distance >= 8.
+    if (d < s) {
+        size_t i = 0;
+        if ((size_t)(s - d) >= 8) {
+            while (i + 8 <= n) {
+                *(corec_u64_u *)(d + i) = *(const corec_u64_u *)(s + i);
+                i += 8;
+            }
+        }
+        while (i < n) {
             d[i] = s[i];
+            i++;
         }
         return dest;
     }
 
-    // Copy backward to handle overlapping regions safely
-    for (size_t i = n; i != 0; i--) {
-        d[i - 1] = s[i - 1];
+    // Backward overlapping (d > s): copy in 8-byte chunks when distance >= 8.
+    size_t i = n;
+    if ((size_t)(d - s) >= 8) {
+        while (i >= 8) {
+            i -= 8;
+            *(corec_u64_u *)(d + i) = *(const corec_u64_u *)(s + i);
+        }
+    }
+    while (i != 0) {
+        i--;
+        d[i] = s[i];
     }
     return dest;
 }
@@ -63,12 +82,9 @@ int base_memcmp(const void* s1, const void* s2, size_t n) {
     return 0;
 }
 
+COREC_NO_BUILTIN_MEM
 void* base_memset(void* s, int c, size_t n) {
-    unsigned char* p = (unsigned char*)s;
-    for (size_t i = 0; i < n; i++) {
-        p[i] = (unsigned char)c;
-    }
-    return s;
+    return corec_fast_memset(s, c, n);
 }
 
 void* base_memchr(const void* s, int c, size_t n) {
