@@ -922,7 +922,7 @@ void test_io(void) {
     assert(ok && text.size == 1);
     assert(!write_file(str_lit("no_such_dir/x.txt"), str_lit("x")));
 
-    fd_printf(PLATFORM_STDOUT_FD, "fd_printf: %s %d\n", "ok", 1);
+    fd_printf(PLATFORM_STDOUT_FD, str_lit("fd_printf: %s %d\n"), "ok", 1);
 
     arena_destroy(arena);
     println(str_lit("I/O tests passed"));
@@ -1297,15 +1297,16 @@ void test_sort(void) {
 
 static bool regex_matches(Arena *arena, const char *pattern, const char *text,
         int pos, const char *group0) {
-    Regex *re = regex_compile(arena, pattern);
+    Regex *re = regex_compile(arena,
+        str_from_cstr_len_view_const(pattern, base_strlen(pattern)));
     assert(re);
     int caps[2 * 10];
     assert(regex_ngroups(re) < 10);
-    int len = (int)base_strlen(text);
-    if (!regex_match(re, text, len, pos, caps)) {
+    string t = str_from_cstr_len_view_const(text, base_strlen(text));
+    if (!regex_match(re, t, pos, caps)) {
         return false;
     }
-    string g = regex_group(text, caps, 0);
+    string g = regex_group(t, caps, 0);
     return str_eq(g, str_from_cstr_len_view_const(group0, base_strlen(group0)));
 }
 
@@ -1348,37 +1349,52 @@ void test_regex(void) {
     assert(regex_matches(arena, "b+", "abbc", 1, "bb"));
 
     // Groups
-    Regex *re = regex_compile(arena, "%(token|keyword)\\s+(?:<(\\w+)>\\s+)?(\\w+)");
+    Regex *re = regex_compile(arena, str_lit("%(token|keyword)\\s+(?:<(\\w+)>\\s+)?(\\w+)"));
     assert(re);
     assert(regex_ngroups(re) == 3);
     int caps[8];
-    const char *s = "%token TK_X";
-    assert(regex_match(re, s, (int)base_strlen(s), 0, caps));
+    string s = str_lit("%token TK_X");
+    assert(regex_match(re, s, 0, caps));
     assert(str_eq(regex_group(s, caps, 1), str_lit("token")));
     assert(regex_group(s, caps, 2).str == NULL);
     assert(str_eq(regex_group(s, caps, 3), str_lit("TK_X")));
-    s = "%keyword <int_suffix> KW_Y";
-    assert(regex_match(re, s, (int)base_strlen(s), 0, caps));
+    s = str_lit("%keyword <int_suffix> KW_Y");
+    assert(regex_match(re, s, 0, caps));
     assert(str_eq(regex_group(s, caps, 2), str_lit("int_suffix")));
     assert(str_eq(regex_group(s, caps, 3), str_lit("KW_Y")));
     // A group in a repetition keeps its last iteration
-    re = regex_compile(arena, "(?:(\\d)x)+");
-    s = "1x2x3";
-    assert(regex_match(re, s, (int)base_strlen(s), 0, caps));
+    re = regex_compile(arena, str_lit("(?:(\\d)x)+"));
+    s = str_lit("1x2x3");
+    assert(regex_match(re, s, 0, caps));
     assert(str_eq(regex_group(s, caps, 1), str_lit("2")));
 
     // Search
-    re = regex_compile(arena, "\\d+");
-    s = "ab12c";
-    assert(regex_search(re, s, (int)base_strlen(s), 0, caps));
+    re = regex_compile(arena, str_lit("\\d+"));
+    s = str_lit("ab12c");
+    assert(regex_search(re, s, 0, caps));
     assert(caps[0] == 2 && caps[1] == 4);
-    assert(!regex_search(re, s, (int)base_strlen(s), 4, caps));
+    assert(!regex_search(re, s, 4, caps));
+
+    // Views: the pattern and the text need not be NUL-terminated
+    re = regex_compile(arena, str_substr(str_lit("a+)"), 0, 2));
+    assert(re);
+    s = str_substr(str_lit("aaab"), 0, 2);
+    assert(regex_match(re, s, 0, caps));
+    assert(caps[0] == 0 && caps[1] == 2);
+    re = regex_compile(arena, str_lit("a$"));
+    assert(regex_match(re, str_substr(str_lit("abc"), 0, 1), 0, caps));
+    // A NUL is an ordinary character
+    re = regex_compile(arena, str_from_cstr_len_view_const("a\0b", 3));
+    assert(re);
+    assert(regex_match(re, str_from_cstr_len_view_const("a\0b", 3), 0, caps));
+    assert(caps[1] == 3);
 
     // Invalid patterns
-    assert(regex_compile(arena, "(ab") == NULL);
-    assert(regex_compile(arena, "[ab") == NULL);
-    assert(regex_compile(arena, "ab)") == NULL);
-    assert(regex_compile(arena, "ab\\") == NULL);
+    assert(regex_compile(arena, str_lit("(ab")) == NULL);
+    assert(regex_compile(arena, str_lit("[ab")) == NULL);
+    assert(regex_compile(arena, str_lit("ab)")) == NULL);
+    assert(regex_compile(arena, str_lit("ab\\")) == NULL);
+    assert(regex_compile(arena, str_lit("[a\\")) == NULL);
 
     arena_destroy(arena);
     print("regex tests passed\n");
@@ -1521,32 +1537,28 @@ void test_strbuf(void) {
     assert(empty.size == 0);
     assert(empty.cap == 0);
 
-    // 11. strbuf_printf appends formatted text; strbuf_to_cstr NUL-terminates.
+    // 11. strbuf_printf appends formatted text
     strbuf f = strbuf_make();
-    strbuf_printf(arena, &f, "%s=%d", "x", 42);
-    strbuf_printf(arena, &f, "%s", "");
-    strbuf_printf(arena, &f, ", %5.2f|%-3s|", 3.14159, "a");
+    strbuf_printf(arena, &f, str_lit("%s=%d"), "x", 42);
+    strbuf_printf(arena, &f, str_lit("%s"), "");
+    strbuf_printf(arena, &f, str_lit(", %5.2f|%-3s|"), 3.14159, "a");
     assert(str_eq(strbuf_to_string(f), str_lit("x=42,  3.14|a  |")));
-    char *cs = strbuf_to_cstr(arena, &f);
-    assert(base_strcmp(cs, "x=42,  3.14|a  |") == 0);
-    assert(f.size == 16);
-    strbuf_append_char(arena, &f, '!');
-    assert(base_strcmp(strbuf_to_cstr(arena, &f), "x=42,  3.14|a  |!") == 0);
+    // The format is a view: it need not be NUL-terminated
+    strbuf_printf(arena, &f, str_substr(str_lit("<%d>xyz"), 0, 4), 7);
+    assert(str_eq(strbuf_to_string(f), str_lit("x=42,  3.14|a  |<7>")));
     // Long output grows the buffer
     strbuf g = strbuf_make();
     for (int i = 0; i < 200; i++) {
-        strbuf_printf(arena, &g, "%03d", i);
+        strbuf_printf(arena, &g, str_lit("%03d"), i);
     }
     assert(g.size == 600);
     assert(g.str[597] == '1' && g.str[598] == '9' && g.str[599] == '9');
-    strbuf e = strbuf_make();
-    assert(base_strcmp(strbuf_to_cstr(arena, &e), "") == 0);
-
-    // 12. str_printf
-    string ps = str_printf(arena, "%s:%d:%c", "file", -7, 'z');
-    assert(str_eq(ps, str_lit("file:-7:z")));
-    assert(ps.str[ps.size] == '\0');
-    assert(str_printf(arena, "%s", "").size == 0);
+    // Formatting into a scratch arena
+    Scratch sc = scratch_begin();
+    strbuf h = strbuf_make();
+    strbuf_printf(sc.arena, &h, str_lit("%s:%d:%c"), "file", -7, 'z');
+    assert(str_eq(strbuf_to_string(h), str_lit("file:-7:z")));
+    scratch_end(sc);
 
     arena_destroy(arena);
     print("strbuf tests passed\n");
