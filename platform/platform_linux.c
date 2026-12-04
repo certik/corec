@@ -2,13 +2,15 @@
 #include <platform/syscall6.h>
 #include <base/types.h>
 #include <base/buddy.h>
+#include <base/mem_fast.h>
 
 // =============================================================================
 // == Linux (x86_64) Implementation
 // =============================================================================
 
 // Compiler-runtime helpers required by the GNU/Clang toolchain in -nostdlib
-// mode on Linux.
+// mode on Linux, and also used in hosted builds so binaries do not depend on
+// glibc's memcpy/memset.
 //
 // Even with -fno-builtin, Clang/GCC emit implicit calls to memcpy() and
 // memset() for things like struct assignment, passing/returning structs by
@@ -22,21 +24,10 @@
 //   * WASM:    Clang lowers them to the native memory.copy / memory.fill
 //              instructions.
 //
-// The implementations are tight byte loops. At -O3 -flto clang's
-// loop-idiom-recognition pass DOES recognise these as memcpy/memset
-// patterns and would rewrite the loop body as a call to memcpy/memset
-// itself — which, in a freestanding build where these very functions
-// are the only memcpy/memset definitions in the binary, results in
-// unbounded recursion (stack overflow / SIGSEGV) the first time
-// anything calls memset.
-//
-// Per-function workaround: insert a volatile asm barrier in each
-// iteration. Volatile asm with a "memory" clobber has side effects
-// the optimiser must preserve, which prevents loop-idiom-recognition
-// from treating the loop body as a pure byte-copy or byte-fill
-// pattern. Tested against clang 20 -O3 -flto on x86_64-linux-gnu:
-// the generated machine code for memcpy/memset is a vectorised byte
-// loop with no call instruction inside.
+// Both functions delegate to the fast SIMD/word implementations in
+// <base/mem_fast.h> (AVX2 128 B/iter, SSE2 64 B/iter, or 64-bit word loops for
+// tinyC self-hosting), which guard against Clang/GCC loop-idiom self-recursion
+// at -O3 / -flto / unity builds (see <base/mem_fast.h>).
 //
 // They are marked weak so a higher layer (for example a C standard
 // library subset that wraps memcpy()/memset() around
@@ -51,31 +42,15 @@ void* memcpy(void* dest, const void* src, size_t n);
 void* memset(void* s, int c, size_t n);
 
 __attribute__((weak))
+COREC_NO_BUILTIN_MEM
 void* memcpy(void* dest, const void* src, size_t n) {
-    unsigned char* d = (unsigned char*)dest;
-    const unsigned char* s = (const unsigned char*)src;
-    for (size_t i = 0; i < n; i++) {
-        d[i] = s[i];
-        // Block clang/gcc loop-idiom-recognition from rewriting this byte loop
-        // into a self-recursive memcpy call (see comment above). tinyC does no
-        // such transform and has no inline asm, so the barrier is omitted.
-#ifndef __TINYC__
-        __asm__ volatile("" ::: "memory");
-#endif
-    }
-    return dest;
+    return corec_fast_memcpy(dest, src, n);
 }
 
 __attribute__((weak))
+COREC_NO_BUILTIN_MEM
 void* memset(void* s, int c, size_t n) {
-    unsigned char* p = (unsigned char*)s;
-    for (size_t i = 0; i < n; i++) {
-        p[i] = (unsigned char)c;
-#ifndef __TINYC__
-        __asm__ volatile("" ::: "memory");
-#endif
-    }
-    return s;
+    return corec_fast_memset(s, c, n);
 }
 #endif
 
