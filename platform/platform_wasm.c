@@ -171,9 +171,6 @@ int platform_environ_get(char** environ, char* environ_buf) {
     return environ_get(environ, environ_buf);
 }
 
-void ensure_heap_initialized() {
-}
-
 // Math functions using WASM builtins
 double fast_sqrt(double x) {
     return __builtin_sqrt(x);
@@ -200,6 +197,9 @@ void platform_file_unmap(uint64_t handle) {
 // memory inside this module's linear memory before calling into the
 // `.wasm`. Native backends do not need this — they share the host's
 // address space with the embedder.
+void *wasm_buddy_alloc(size_t size);
+void wasm_buddy_free(void *ptr);
+
 __attribute__((export_name("wasm_buddy_alloc")))
 void *wasm_buddy_alloc(size_t size) {
     return buddy_alloc(size, NULL);
@@ -219,6 +219,8 @@ void platform_init(int argc, char** argv, char** envp) {
 }
 
 #ifndef PLATFORM_SKIP_ENTRY
+void _start(void);
+
 // Forward declaration for application entry point (only when platform provides entry)
 int app_main();
 
@@ -232,7 +234,7 @@ static void platform_init_and_run() {
 }
 
 // For WASI, the entry point is `_start`
-void _start() {
+void _start(void) {
     platform_init_and_run();
 }
 #endif
